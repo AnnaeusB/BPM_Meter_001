@@ -98,18 +98,29 @@ void app_main() {
         if (bpm1 > 0 && bpm2 > 0) {
             // Beide Quellen aktiv: Differenz berechnen
             float diff = bpm1 - bpm2;
+            float faster_bpm = (bpm1 > bpm2) ? bpm1 : bpm2;
             printf("BPM1: %.1f, BPM2: %.1f, Differenz: %.1f BPM\n", bpm1, bpm2, diff);
+
+            // Wartezeit entsprechend der schnelleren BPM
+            vTaskDelay(pdMS_TO_TICKS((int)(60000 / faster_bpm)));
         } else if (bpm1 > 0) {
             // Nur Quelle 1 aktiv
             printf("BPM von Quelle 1: %.1f BPM\n", bpm1);
+
+            // Wartezeit entsprechend BPM1
+            vTaskDelay(pdMS_TO_TICKS((int)(60000 / bpm1)));
         } else if (bpm2 > 0) {
             // Nur Quelle 2 aktiv
             printf("BPM von Quelle 2: %.1f BPM\n", bpm2);
+
+            // Wartezeit entsprechend BPM2
+            vTaskDelay(pdMS_TO_TICKS((int)(60000 / bpm2)));
         } else {
             // Keine Quelle aktiv
             printf("Kein Signal erkannt.\n");
-        }
 
-        vTaskDelay(pdMS_TO_TICKS(500)); // Ausgabe alle 500 ms
+            // Standardverzögerung
+            vTaskDelay(pdMS_TO_TICKS(500));
+        }
     }
 }
