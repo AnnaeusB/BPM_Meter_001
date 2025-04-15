@@ -123,7 +123,7 @@ void app_main() {
             vTaskDelay(pdMS_TO_TICKS((int)(60000 / bpm2)));
         } else {
             // Keine Quelle aktiv
-            display.showNumberDecEx(0, 0b01000000, true); // Zeigt "0.0"
+            display.clear(); // Zeigt nichts an
 
             // Standardverzögerung
             vTaskDelay(pdMS_TO_TICKS(500));
