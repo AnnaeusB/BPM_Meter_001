@@ -94,30 +94,36 @@ void app_main() {
     xTaskCreatePinnedToCore(process_audio_task_1, "AudioTask1", 4096, &bpm1, 1, NULL, 0);
     xTaskCreatePinnedToCore(process_audio_task_2, "AudioTask2", 4096, &bpm2, 1, NULL, 1);
 
+    // Anzeige der BPM
     while (1) {
         if (bpm1 > 0 && bpm2 > 0) {
             // Beide Quellen aktiv: Differenz berechnen
             float diff = bpm1 - bpm2;
             float faster_bpm = (bpm1 > bpm2) ? bpm1 : bpm2;
-            printf("BPM1: %.1f, BPM2: %.1f, Differenz: %.1f BPM\n", bpm1, bpm2, diff);
+
+            // Differenz auf Display anzeigen
+            int display_value = (int)(diff * 10); // Umwandeln, um Nachkommastelle darzustellen
+            display.showNumberDecEx(display_value, 0b01000000, true); // Dezimalpunkt aktivieren
 
             // Wartezeit entsprechend der schnelleren BPM
             vTaskDelay(pdMS_TO_TICKS((int)(60000 / faster_bpm)));
         } else if (bpm1 > 0) {
             // Nur Quelle 1 aktiv
-            printf("BPM von Quelle 1: %.1f BPM\n", bpm1);
+            int display_value = (int)(bpm1 * 10); // Umwandeln, um Nachkommastelle darzustellen
+            display.showNumberDecEx(display_value, 0b01000000, true); // Dezimalpunkt aktivieren
 
             // Wartezeit entsprechend BPM1
             vTaskDelay(pdMS_TO_TICKS((int)(60000 / bpm1)));
         } else if (bpm2 > 0) {
             // Nur Quelle 2 aktiv
-            printf("BPM von Quelle 2: %.1f BPM\n", bpm2);
+            int display_value = (int)(bpm2 * 10); // Umwandeln, um Nachkommastelle darzustellen
+            display.showNumberDecEx(display_value, 0b01000000, true); // Dezimalpunkt aktivieren
 
             // Wartezeit entsprechend BPM2
             vTaskDelay(pdMS_TO_TICKS((int)(60000 / bpm2)));
         } else {
             // Keine Quelle aktiv
-            printf("Kein Signal erkannt.\n");
+            display.showNumberDecEx(0, 0b01000000, true); // Zeigt "0.0"
 
             // Standardverzögerung
             vTaskDelay(pdMS_TO_TICKS(500));
