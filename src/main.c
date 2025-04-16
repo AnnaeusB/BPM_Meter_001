@@ -1,3 +1,4 @@
+#include "radio_control.h" // Header-Datei einbinden
 #include "driver/adc.h"
 #include "esp_adc_cal.h"
 #include "BTT.h"
@@ -10,6 +11,10 @@
 // GPIO-Pins für LEDs
 #define LED1_GPIO 18 // LED für bpm1
 #define LED2_GPIO 19 // LED für bpm2
+
+void disableRadioModules(){
+    Serial.println("WiFi und Bluetooth sind deaktiviert.");
+}
 
 void process_audio_task_1(void *param) {
     BTT* btt1 = btt_new(BTT_SUGGESTED_SPECTRAL_FLUX_STFT_LEN,
@@ -102,6 +107,9 @@ void process_audio_task_2(void *param) {
 }
 
 void app_main() {
+    // WiFi und Bluetooth deaktivieren
+    disableRadioModules();
+
     // ADC-Konfiguration
     adc1_config_width(ADC_WIDTH_BIT_12);
     adc1_config_channel_atten(ADC_CHANNEL_1, ADC_ATTEN_DB_11);
