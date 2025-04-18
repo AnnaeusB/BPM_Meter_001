@@ -1,55 +1,67 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/i2s.h"
 #include "driver/adc.h"
 #include "esp_log.h"
+#include "../../BTT.h"  // Adjust as needed
 
 #define SAMPLE_RATE     44100
 #define I2S_PORT        I2S_NUM_0
-#define ADC_CHANNEL     ADC1_CHANNEL_0   // GPIO36
-#define READ_LEN        1024             // In bytes
+#define ADC_CHANNEL     ADC1_CHANNEL_0
+#define READ_LEN        1024     // Bytes from I2S (not samples)
+#define BUFFER_SIZE     64       // Input buffer size for BTT
 
-static const char *TAG = "I2S_ADC_TASK";
+static const char *TAG = "BTT_APP";
 
-void adc_sampling_task(void *param)
-{
+static BTT* btt = NULL;
+
+// Callbacks from BTT
+void onset_detected_callback(void* SELF, unsigned long long sample_time) {
+    ESP_LOGI(TAG, "Onset at %llu", sample_time);
+}
+
+void beat_detected_callback(void* SELF, unsigned long long sample_time) {
+    ESP_LOGI(TAG, "Beat at %llu", sample_time);
+}
+
+void audio_processing_task(void *param) {
     uint8_t *i2s_data = (uint8_t *) calloc(READ_LEN, sizeof(uint8_t));
-    if (i2s_data == NULL) {
-        ESP_LOGE(TAG, "Failed to allocate buffer");
-        vTaskDelete(NULL);
-        return;
-    }
+    dft_sample_t buffer[BUFFER_SIZE];
+    int buf_idx = 0;
+    unsigned long long sample_counter = 0;
 
     while (1) {
-        size_t bytes_read;
+        size_t bytes_read = 0;
         esp_err_t ret = i2s_read(I2S_PORT, i2s_data, READ_LEN, &bytes_read, portMAX_DELAY);
+        if (ret != ESP_OK || bytes_read == 0) continue;
 
-        if (ret == ESP_OK && bytes_read > 0) {
-            for (int i = 0; i < bytes_read; i += 2) {
-                // Convert to 16-bit sample, mask to 12-bit
-                uint16_t sample = ((i2s_data[i + 1] << 8) | i2s_data[i]) & 0x0FFF;
-                printf("%d\n", sample); // Stream to serial or pipe to another task
+        for (int i = 0; i < bytes_read; i += 2) {
+            uint16_t raw = ((i2s_data[i + 1] << 8) | i2s_data[i]) & 0x0FFF;
+            float norm_sample = (float)raw / 4095.0f * 2.0f - 1.0f;  // normalize to -1.0 .. 1.0
+
+            buffer[buf_idx++] = norm_sample;
+            sample_counter++;
+
+            if (buf_idx >= BUFFER_SIZE) {
+                btt_process(btt, buffer, BUFFER_SIZE);
+                buf_idx = 0;
             }
-        } else {
-            ESP_LOGW(TAG, "i2s_read failed or returned 0 bytes");
         }
-
-        // Optional: vTaskDelay(1); // Yield if needed
     }
 
     free(i2s_data);
     vTaskDelete(NULL);
 }
 
-void app_main(void)
-{
-    // ADC configuration
+void app_main(void) {
+    // ADC config
     adc1_config_width(ADC_WIDTH_BIT_12);
     adc1_config_channel_atten(ADC_CHANNEL, ADC_ATTEN_DB_11);
 
-    // I2S configuration
+    // I2S config
     i2s_config_t i2s_config = {
         .mode = I2S_MODE_MASTER | I2S_MODE_RX | I2S_MODE_ADC_BUILT_IN,
         .sample_rate = SAMPLE_RATE,
@@ -64,11 +76,20 @@ void app_main(void)
         .fixed_mclk = 0
     };
 
-    // Install and enable I2S ADC
     ESP_ERROR_CHECK(i2s_driver_install(I2S_PORT, &i2s_config, 0, NULL));
     ESP_ERROR_CHECK(i2s_set_adc_mode(ADC_UNIT_1, ADC_CHANNEL));
     ESP_ERROR_CHECK(i2s_adc_enable(I2S_PORT));
 
-    // Launch sampling task (stack size = 4096 words = 16KB)
-    xTaskCreatePinnedToCore(adc_sampling_task, "ADC Sampling", 4096, NULL, 5, NULL, 1);
+    // Init BTT
+    btt = btt_new_default();
+    if (btt == NULL) {
+        ESP_LOGE(TAG, "Failed to create BTT");
+        return;
+    }
+
+    btt_set_onset_tracking_callback(btt, onset_detected_callback, NULL);
+    btt_set_beat_tracking_callback(btt, beat_detected_callback, NULL);
+
+    // Launch processing task
+    xTaskCreatePinnedToCore(audio_processing_task, "AudioProc", 4096, NULL, 5, NULL, 1);
 }
